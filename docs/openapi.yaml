@@ -1,0 +1,1229 @@
+openapi: 3.0.3
+info:
+  title: Book Worm E-Bookstore API
+  version: 1.0.0
+  description: |
+    Backend API for **Book Worm**, an online bookstore.
+
+    ## Conventions
+    - All endpoints except `/api/auth/register`, `/api/auth/login` and the public catalogue
+      endpoints (`/api/books`, `/api/books/{id}`, `/api/books/{id}/related`) require a
+      JWT bearer token in the `Authorization` header.
+    - Monetary values are decimal numbers in the store currency (INR) with two fractional digits.
+    - Timestamps use RFC 3339 `date-time`; calendar dates use `date`.
+    - Errors use a single envelope, see `Error`.
+
+    ## Business rules
+    - **Gift points**: members earn gift points on completed orders. At checkout they may redeem
+      points (`redeemGiftPoints: true`); 1 gift point = 1 currency unit, capped at the order total.
+    - **Cancellation**: an order may only be cancelled within **48 hours** of creation and only
+      while its status is `PENDING` or `CONFIRMED`. Otherwise the API responds `409`.
+    - **Recommendations** are derived from the authenticated member's order history.
+  contact:
+    name: Book Worm Backend Team
+    email: backend@bookworm.example
+  license:
+    name: Proprietary
+servers:
+  - url: https://api.bookworm.example
+    description: Production
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Auth
+    description: Registration and authentication
+  - name: Member
+    description: Authenticated member profile
+  - name: Books
+    description: Book catalogue, details and recommendations
+  - name: Cart
+    description: Shopping cart
+  - name: Addresses
+    description: Delivery addresses
+  - name: Orders
+    description: Checkout and order lifecycle
+  - name: Payments
+    description: Payment processing
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Register a new member
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Member registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginUser
+      summary: Authenticate a member
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/users/me:
+    get:
+      tags: [Member]
+      operationId: getCurrentUser
+      summary: Get the authenticated member's details and gift points
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/books:
+    get:
+      tags: [Books]
+      operationId: listBooks
+      summary: Browse and filter the book catalogue
+      security: []
+      parameters:
+        - name: category
+          in: query
+          description: Category name or slug (e.g. `fiction`)
+          schema:
+            type: string
+        - name: brand
+          in: query
+          description: Publisher / brand name
+          schema:
+            type: string
+        - name: language
+          in: query
+          description: ISO 639-1 language code (e.g. `en`, `hi`)
+          schema:
+            type: string
+            example: en
+        - name: format
+          in: query
+          description: Book format
+          schema:
+            $ref: '#/components/schemas/BookFormat'
+        - name: minPrice
+          in: query
+          description: Minimum price (inclusive)
+          schema:
+            type: number
+            format: double
+            minimum: 0
+        - name: maxPrice
+          in: query
+          description: Maximum price (inclusive)
+          schema:
+            type: number
+            format: double
+            minimum: 0
+        - name: search
+          in: query
+          description: Free-text search over title, author, ISBN and description
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of books
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/books/recommendations:
+    get:
+      tags: [Books]
+      operationId: getRecommendations
+      summary: Personalised recommendations based on the member's order history
+      description: |
+        Declared before `/api/books/{id}` so that `recommendations` is never interpreted as a book id.
+        Members without order history receive popular titles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Recommended books
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/books/{id}:
+    get:
+      tags: [Books]
+      operationId: getBookById
+      summary: Get book details
+      description: Includes author bio, customer reviews and tentative delivery date.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BookId'
+        - name: pincode
+          in: query
+          description: Optional delivery pincode used to refine the tentative delivery date
+          schema:
+            type: string
+            example: '560001'
+      responses:
+        '200':
+          description: Book details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/books/{id}/related:
+    get:
+      tags: [Books]
+      operationId: getRelatedBooks
+      summary: Get books related to a given book
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BookId'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Related books
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/cart:
+    get:
+      tags: [Cart]
+      operationId: getCart
+      summary: Get the authenticated member's cart
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/cart/items:
+    post:
+      tags: [Cart]
+      operationId: addCartItem
+      summary: Add a book to the cart
+      description: If the book is already in the cart, its quantity is increased.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCartItemRequest'
+      responses:
+        '201':
+          description: Item added; returns the updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Requested quantity exceeds available stock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/cart/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags: [Cart]
+      operationId: updateCartItem
+      summary: Update the quantity of a cart item
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCartItemRequest'
+      responses:
+        '200':
+          description: Item updated; returns the updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Requested quantity exceeds available stock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Cart]
+      operationId: removeCartItem
+      summary: Remove an item from the cart
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Item removed; returns the updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/addresses:
+    get:
+      tags: [Addresses]
+      operationId: listAddresses
+      summary: List the member's saved addresses
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saved addresses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Address'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Addresses]
+      operationId: createAddress
+      summary: Add a new address
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressRequest'
+      responses:
+        '201':
+          description: Address created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/orders/checkout:
+    post:
+      tags: [Orders]
+      operationId: checkout
+      summary: Create an order from the current cart
+      description: |
+        Converts the cart into an order in `PENDING` status, applies the optional coupon,
+        optionally redeems gift points, and clears the cart. The returned order must then be
+        paid via `POST /api/payments/process`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Validation error, empty cart, or invalid/expired coupon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: One or more items are out of stock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/orders:
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: Order history of the authenticated member
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filter by order status
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: A page of orders, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/orders/{orderId}/buy-again:
+    post:
+      tags: [Orders]
+      operationId: buyAgain
+      summary: Add all available items of a past order to the cart
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Cart updated with the order's items; unavailable items are reported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuyAgainResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/orders/{orderId}/cancel:
+    post:
+      tags: [Orders]
+      operationId: cancelOrder
+      summary: Cancel an order
+      description: |
+        Allowed only within **48 hours** of order creation and while the order status is
+        `PENDING` or `CONFIRMED`. Redeemed gift points are restored and any captured payment
+        is refunded.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelOrderRequest'
+      responses:
+        '200':
+          description: Order cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Order cannot be cancelled (48-hour window elapsed or status not cancellable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CANCELLATION_WINDOW_EXPIRED
+                message: Orders can only be cancelled within 48 hours of creation.
+                timestamp: '2026-12-17T15:48:04Z'
+
+  /api/payments/process:
+    post:
+      tags: [Payments]
+      operationId: processPayment
+      summary: Process payment for an order
+      description: |
+        `paymentDetails` is a polymorphic object selected by `paymentMethod`:
+        `CREDIT_CARD` / `DEBIT_CARD` -> `CardPaymentDetails`, `UPI` -> `UpiPaymentDetails`,
+        `WALLET` -> `WalletPaymentDetails`. Raw card data is never stored or returned.
+        Supply an `Idempotency-Key` header to safely retry.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Unique key (UUID recommended) to make the request idempotent
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+            examples:
+              card:
+                summary: Credit card
+                value:
+                  orderId: 3f1c2a9e-7b1d-4c55-9d3a-1a2b3c4d5e6f
+                  paymentMethod: CREDIT_CARD
+                  paymentDetails:
+                    cardNumber: '4111111111111111'
+                    cardHolderName: Jenisha Sharma
+                    expiryMonth: 12
+                    expiryYear: 2030
+                    cvv: '123'
+              upi:
+                summary: UPI
+                value:
+                  orderId: 3f1c2a9e-7b1d-4c55-9d3a-1a2b3c4d5e6f
+                  paymentMethod: UPI
+                  paymentDetails:
+                    vpa: jenisha@upi
+              wallet:
+                summary: Wallet
+                value:
+                  orderId: 3f1c2a9e-7b1d-4c55-9d3a-1a2b3c4d5e6f
+                  paymentMethod: WALLET
+                  paymentDetails:
+                    walletProvider: PAYTM
+                    walletId: '9876543210'
+      responses:
+        '200':
+          description: Payment processed (check `status` for the outcome)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '402':
+          description: Payment declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Order is not payable (already paid or cancelled)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    BookId:
+      name: id
+      in: path
+      required: true
+      description: Book identifier
+      schema:
+        type: string
+        format: uuid
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      description: Cart item identifier
+      schema:
+        type: string
+        format: uuid
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: Order identifier
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: Zero-based page index
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing, invalid or expired token / bad credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Request validation failed.
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              issue:
+                type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    # ---------- Auth & Member ----------
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Jenisha Sharma
+        email:
+          type: string
+          format: email
+          example: jenisha@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+        phone:
+          type: string
+          example: '+919876543210'
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    AuthResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          description: Token lifetime in seconds
+          example: 3600
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      required: [id, name, email, giftPoints]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        giftPoints:
+          type: integer
+          minimum: 0
+          description: Redeemable gift point balance
+          example: 250
+        createdAt:
+          type: string
+          format: date-time
+
+    # ---------- Books ----------
+    BookFormat:
+      type: string
+      enum: [HARDCOVER, PAPERBACK, EBOOK, AUDIOBOOK]
+
+    BookSummary:
+      type: object
+      required: [id, title, author, price, format, language, inStock]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        author:
+          type: string
+        isbn:
+          type: string
+        category:
+          type: string
+        brand:
+          type: string
+          description: Publisher / brand
+        language:
+          type: string
+          example: en
+        format:
+          $ref: '#/components/schemas/BookFormat'
+        price:
+          type: number
+          format: double
+        mrp:
+          type: number
+          format: double
+          description: Maximum retail price
+        averageRating:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 5
+        coverImageUrl:
+          type: string
+          format: uri
+        inStock:
+          type: boolean
+
+    BookDetail:
+      allOf:
+        - $ref: '#/components/schemas/BookSummary'
+        - type: object
+          required: [authorDetails, reviews, tentativeDeliveryDate]
+          properties:
+            description:
+              type: string
+            pages:
+              type: integer
+            publishedDate:
+              type: string
+              format: date
+            stockQuantity:
+              type: integer
+              minimum: 0
+            authorDetails:
+              $ref: '#/components/schemas/Author'
+            reviewCount:
+              type: integer
+            reviews:
+              type: array
+              items:
+                $ref: '#/components/schemas/Review'
+            tentativeDeliveryDate:
+              type: string
+              format: date
+              description: Estimated delivery date if ordered now
+
+    Author:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        bio:
+          type: string
+        photoUrl:
+          type: string
+          format: uri
+
+    Review:
+      type: object
+      required: [id, reviewerName, rating]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reviewerName:
+          type: string
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        title:
+          type: string
+        comment:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    BookPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/BookSummary'
+
+    PageMeta:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    # ---------- Cart ----------
+    AddCartItemRequest:
+      type: object
+      required: [bookId, quantity]
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 1
+
+    UpdateCartItemRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+
+    CartItem:
+      type: object
+      required: [id, book, quantity, unitPrice, lineTotal]
+      properties:
+        id:
+          type: string
+          format: uuid
+        book:
+          $ref: '#/components/schemas/BookSummary'
+        quantity:
+          type: integer
+          minimum: 1
+        unitPrice:
+          type: number
+          format: double
+        lineTotal:
+          type: number
+          format: double
+
+    Cart:
+      type: object
+      required: [id, items, subtotal, totalItems]
+      properties:
+        id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+        totalItems:
+          type: integer
+        subtotal:
+          type: number
+          format: double
+
+    # ---------- Addresses ----------
+    AddressRequest:
+      type: object
+      required: [fullName, phone, line1, city, state, postalCode, country]
+      properties:
+        label:
+          type: string
+          description: Friendly label such as Home or Office
+          example: Home
+        fullName:
+          type: string
+        phone:
+          type: string
+        line1:
+          type: string
+        line2:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        postalCode:
+          type: string
+          example: '560001'
+        country:
+          type: string
+          example: India
+        isDefault:
+          type: boolean
+          default: false
+
+    Address:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+              format: uuid
+        - $ref: '#/components/schemas/AddressRequest'
+
+    # ---------- Orders ----------
+    OrderStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED]
+
+    CheckoutRequest:
+      type: object
+      required: [addressId]
+      properties:
+        addressId:
+          type: string
+          format: uuid
+        couponCode:
+          type: string
+          example: WELCOME10
+        redeemGiftPoints:
+          type: boolean
+          default: false
+          description: Redeem available gift points against the order total
+
+    OrderItem:
+      type: object
+      required: [bookId, title, quantity, unitPrice, lineTotal]
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: number
+          format: double
+        lineTotal:
+          type: number
+          format: double
+
+    Order:
+      type: object
+      required: [id, status, items, subtotal, totalAmount, createdAt, cancellable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        shippingAddress:
+          $ref: '#/components/schemas/Address'
+        subtotal:
+          type: number
+          format: double
+        couponCode:
+          type: string
+          nullable: true
+        couponDiscount:
+          type: number
+          format: double
+        giftPointsRedeemed:
+          type: integer
+          minimum: 0
+        giftPointsDiscount:
+          type: number
+          format: double
+        shippingFee:
+          type: number
+          format: double
+        totalAmount:
+          type: number
+          format: double
+          description: Amount payable after discounts
+        giftPointsEarned:
+          type: integer
+          minimum: 0
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        tentativeDeliveryDate:
+          type: string
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        cancellableUntil:
+          type: string
+          format: date-time
+          description: createdAt + 48 hours
+        cancellable:
+          type: boolean
+          description: True if the order can currently be cancelled
+
+    OrderPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/Order'
+
+    BuyAgainResponse:
+      type: object
+      required: [cart]
+      properties:
+        cart:
+          $ref: '#/components/schemas/Cart'
+        unavailableBookIds:
+          type: array
+          description: Books from the order that could not be added (out of stock or delisted)
+          items:
+            type: string
+            format: uuid
+
+    CancelOrderRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    # ---------- Payments ----------
+    PaymentMethod:
+      type: string
+      enum: [CREDIT_CARD, DEBIT_CARD, UPI, WALLET]
+
+    PaymentStatus:
+      type: string
+      enum: [UNPAID, PENDING, SUCCESS, FAILED, REFUNDED]
+
+    CardPaymentDetails:
+      type: object
+      required: [cardNumber, cardHolderName, expiryMonth, expiryYear, cvv]
+      properties:
+        cardNumber:
+          type: string
+          pattern: '^[0-9]{13,19}$'
+        cardHolderName:
+          type: string
+        expiryMonth:
+          type: integer
+          minimum: 1
+          maximum: 12
+        expiryYear:
+          type: integer
+          minimum: 2024
+        cvv:
+          type: string
+          pattern: '^[0-9]{3,4}$'
+          writeOnly: true
+
+    UpiPaymentDetails:
+      type: object
+      required: [vpa]
+      properties:
+        vpa:
+          type: string
+          description: UPI virtual payment address
+          pattern: '^[\w.\-]{2,256}@[a-zA-Z]{2,64}$'
+          example: user@upi
+
+    WalletPaymentDetails:
+      type: object
+      required: [walletProvider, walletId]
+      properties:
+        walletProvider:
+          type: string
+          example: PAYTM
+        walletId:
+          type: string
+
+    PaymentRequest:
+      type: object
+      required: [orderId, paymentMethod, paymentDetails]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        paymentDetails:
+          description: Shape depends on `paymentMethod`
+          oneOf:
+            - $ref: '#/components/schemas/CardPaymentDetails'
+            - $ref: '#/components/schemas/UpiPaymentDetails'
+            - $ref: '#/components/schemas/WalletPaymentDetails'
+
+    PaymentResponse:
+      type: object
+      required: [paymentId, orderId, status, amount, paymentMethod]
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount:
+          type: number
+          format: double
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        transactionReference:
+          type: string
+          description: Gateway transaction reference
+        failureReason:
+          type: string
+          nullable: true
+        processedAt:
+          type: string
+          format: date-time

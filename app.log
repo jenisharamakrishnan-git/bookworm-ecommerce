@@ -1,0 +1,36 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+ :: Spring Boot ::                (v3.2.5)
+
+2026-12-17T21:50:40.732+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] com.bookworm.BookwormApplication         : Starting BookwormApplication v1.0.0 using Java 17.0.21.1 with PID 22256 (C:\Users\Jenisha\bookworm-ecommerce\target\bookworm-ecommerce-1.0.0.jar started by Jenisha in C:\Users\Jenisha\bookworm-ecommerce)
+2026-12-17T21:50:40.735+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] com.bookworm.BookwormApplication         : No active profile set, falling back to 1 default profile: "default"
+2026-12-17T21:50:41.608+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-17T21:50:41.657+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 45 ms. Found 7 JPA repository interfaces.
+2026-12-17T21:50:42.241+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 8080 (http)
+2026-12-17T21:50:42.257+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-17T21:50:42.258+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.20]
+2026-12-17T21:50:42.308+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring embedded WebApplicationContext
+2026-12-17T21:50:42.308+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 1487 ms
+2026-12-17T21:50:42.344+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-17T21:50:42.559+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection conn0: url=jdbc:h2:file:./data/bookworm_db user=SA
+2026-12-17T21:50:42.575+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-17T21:50:42.575+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.s.b.a.h2.H2ConsoleAutoConfiguration    : H2 console available at '/h2-console'. Database available at 'jdbc:h2:file:./data/bookworm_db'
+2026-12-17T21:50:42.699+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.hibernate.jpa.internal.util.LogHelper  : HHH000204: Processing PersistenceUnitInfo [name: default]
+2026-12-17T21:50:42.744+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] org.hibernate.Version                    : HHH000412: Hibernate ORM core version 6.4.4.Final
+2026-12-17T21:50:42.792+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.h.c.internal.RegionFactoryInitiator    : HHH000026: Second-level cache disabled
+2026-12-17T21:50:42.975+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-17T21:50:43.858+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.h.e.t.j.p.i.JtaPlatformInitiator       : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-17T21:50:43.925+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-17T21:50:44.249+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.s.d.j.r.query.QueryEnhancerFactory     : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-17T21:50:45.141+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.s.s.web.DefaultSecurityFilterChain     : Will secure any request with [org.springframework.security.web.session.DisableEncodeUrlFilter@6616b9e0, org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter@6ab35ce3, org.springframework.security.web.context.SecurityContextHolderFilter@70ccf921, org.springframework.security.web.header.HeaderWriterFilter@354880a9, org.springframework.web.filter.CorsFilter@410308ff, org.springframework.security.web.authentication.logout.LogoutFilter@6fa1dc0c, com.bookworm.security.JwtAuthenticationFilter@39832280, org.springframework.security.web.savedrequest.RequestCacheAwareFilter@77368eaf, org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter@41e5450f, org.springframework.security.web.authentication.AnonymousAuthenticationFilter@7e22f3da, org.springframework.security.web.session.SessionManagementFilter@68606061, org.springframework.security.web.access.ExceptionTranslationFilter@55db4eea, org.springframework.security.web.access.intercept.AuthorizationFilter@66ed4881]
+2026-12-17T21:50:45.421+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''
+2026-12-17T21:50:45.440+05:30  INFO 22256 --- [bookworm-ecommerce] [           main] com.bookworm.BookwormApplication         : Started BookwormApplication in 5.101 seconds (process running for 5.507)
+2026-12-17T22:00:48.301+05:30  INFO 22256 --- [bookworm-ecommerce] [nio-8080-exec-8] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-17T22:00:48.303+05:30  INFO 22256 --- [bookworm-ecommerce] [nio-8080-exec-8] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-17T22:00:48.306+05:30  INFO 22256 --- [bookworm-ecommerce] [nio-8080-exec-8] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-17T22:00:50.061+05:30  INFO 22256 --- [bookworm-ecommerce] [nio-8080-exec-1] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 1414 ms
